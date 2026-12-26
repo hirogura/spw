@@ -97,8 +97,12 @@ After=network.target
 
 [Service]
 Type=simple
+User=root
 WorkingDirectory=${INSTALL_DIR}
 ExecStart=/usr/bin/python3 ${INSTALL_DIR}/server.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
 Restart=on-failure
 RestartSec=5
 Environment=PORT=${PORT}
