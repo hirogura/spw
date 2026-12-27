@@ -178,7 +178,6 @@ body {
 
 .category-header .cat-name {
   flex: 1;
-  text-transform: uppercase;
   letter-spacing: 0.3px;
 }
 
