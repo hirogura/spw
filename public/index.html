@@ -162,6 +162,19 @@
     </div>
   </div>
 
+  <div id="category-modal" class="modal" style="display:none">
+    <div class="modal-content">
+      <h3 id="category-modal-title">カテゴリー</h3>
+      <input type="text" id="category-name-input" placeholder="カテゴリー名">
+      <input type="text" id="category-group-input" list="group-list" placeholder="大カテゴリ名（空欄で大カテゴリなし）">
+      <datalist id="group-list"></datalist>
+      <div class="modal-actions">
+        <button id="btn-category-cancel" class="btn-small">キャンセル</button>
+        <button id="btn-category-confirm" class="btn-primary">OK</button>
+      </div>
+    </div>
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>

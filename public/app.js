@@ -430,14 +430,17 @@ document.getElementById('category-list').addEventListener('click', e => {
   if (groupCat) {
     const cat = data.categories.find(c => c.id === groupCat.dataset.cat);
     if (!cat) return;
-    const existing = [...new Set(data.categories.map(c => (c.group || '').trim()).filter(Boolean))];
-    const hint = existing.length ? '\n既存の大カテゴリ: ' + existing.join(' / ') : '';
-    const g = prompt('大カテゴリ名を入力（空欄で大カテゴリなし）:' + hint, cat.group || '');
-    if (g === null) return;
-    cat.group = g.trim();
-    saveData();
-    renderSidebar(document.getElementById('search-input').value);
-    renderCategorySelect();
+    openCategoryModal({
+      title: '大カテゴリ設定: ' + cat.name,
+      showName: false,
+      group: cat.group || '',
+      onOk: (name, group) => {
+        cat.group = group;
+        saveData();
+        renderSidebar(document.getElementById('search-input').value);
+        renderCategorySelect();
+      }
+    });
     return;
   }
 
@@ -494,16 +497,17 @@ document.getElementById('search-input').addEventListener('input', e => {
 });
 
 document.getElementById('btn-add-category').addEventListener('click', () => {
-  const name = prompt('カテゴリー名を入力:');
-  if (!name) return;
-  const existing = [...new Set(data.categories.map(c => (c.group || '').trim()).filter(Boolean))];
-  const hint = existing.length ? '\n既存の大カテゴリ: ' + existing.join(' / ') : '';
-  const group = prompt('大カテゴリ名を入力（空欄で大カテゴリなし）:' + hint, '') || '';
-  const cat = { id: genId(), name, group: group.trim(), cards: [] };
-  data.categories.push(cat);
-  saveData();
-  renderSidebar();
-  renderCategorySelect();
+  openCategoryModal({
+    title: 'カテゴリー追加',
+    showName: true,
+    onOk: (name, group) => {
+      if (!name) return;
+      data.categories.push({ id: genId(), name, group, cards: [] });
+      saveData();
+      renderSidebar();
+      renderCategorySelect();
+    }
+  });
 });
 
 document.getElementById('btn-add-field').addEventListener('click', () => {
@@ -875,6 +879,48 @@ document.getElementById('btn-sync-stop').addEventListener('click', async () => {
     alert('停止に失敗しました');
   }
   b.disabled = false;
+});
+
+// ---------- カテゴリー／大カテゴリ入力モーダル ----------
+let categoryModalCallback = null;
+
+function openCategoryModal({ title, showName, name = '', group = '', onOk }) {
+  document.getElementById('category-modal-title').textContent = title;
+  const nameInput = document.getElementById('category-name-input');
+  nameInput.style.display = showName ? '' : 'none';
+  nameInput.value = name;
+  const groupInput = document.getElementById('category-group-input');
+  groupInput.value = group;
+  // 既存の大カテゴリをプルダウン候補に（新規入力も可）
+  const existing = [...new Set(data.categories.map(c => (c.group || '').trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  document.getElementById('group-list').innerHTML =
+    existing.map(g => `<option value="${escAttr(g)}"></option>`).join('');
+  categoryModalCallback = onOk;
+  document.getElementById('category-modal').style.display = 'flex';
+  (showName ? nameInput : groupInput).focus();
+}
+
+function closeCategoryModal() {
+  document.getElementById('category-modal').style.display = 'none';
+  categoryModalCallback = null;
+}
+
+document.getElementById('btn-category-cancel').addEventListener('click', closeCategoryModal);
+document.getElementById('category-modal').addEventListener('click', e => {
+  if (e.target === e.currentTarget) closeCategoryModal();
+});
+document.getElementById('btn-category-confirm').addEventListener('click', () => {
+  const name = document.getElementById('category-name-input').value.trim();
+  const group = document.getElementById('category-group-input').value.trim();
+  const cb = categoryModalCallback;
+  closeCategoryModal();
+  if (cb) cb(name, group);
+});
+['category-name-input', 'category-group-input'].forEach(id => {
+  document.getElementById(id).addEventListener('keydown', e => {
+    if (e.key === 'Enter') document.getElementById('btn-category-confirm').click();
+  });
 });
 
 checkAuth();
