@@ -443,3 +443,22 @@ body {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.4; }
 }
+
+/* 大カテゴリ（2階層） */
+.group-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 8px;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--header-bg);
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+}
+.group-header:hover { background: var(--row-hover); }
+.group-header .group-arrow { font-size: 9px; color: var(--text-muted); }
+.category-item.in-group .category-header { padding-left: 20px; }
+.card-item.in-group { padding-left: 32px; }

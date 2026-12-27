@@ -3,6 +3,7 @@ let selectedCard = null;
 let selectedCategoryId = null;
 let authToken = localStorage.getItem('spw_token');
 let isDirty = false;
+let collapsedGroups = new Set(JSON.parse(localStorage.getItem('spw_collapsed_groups') || '[]'));
 
 function markDirty() {
   if (isDirty) return;
@@ -195,6 +196,7 @@ function normalizeData(parsed) {
   if (!parsed || !Array.isArray(parsed.categories)) return { categories: [] };
   parsed.categories.forEach(cat => {
     if (typeof cat.name !== 'string') cat.name = '';
+    if (typeof cat.group !== 'string') cat.group = '';
     if (typeof cat.id !== 'string') cat.id = genId();
     if (!Array.isArray(cat.cards)) cat.cards = [];
     cat.cards.forEach(card => {
@@ -256,38 +258,67 @@ function renderSidebar(filter = '') {
   list.innerHTML = '';
   const lf = (filter || '').toLowerCase();
 
+  // 大カテゴリ（group）で束ねる。group が空のカテゴリはトップにそのまま並ぶ
+  const groups = new Map();
   sortedByName(data.categories).forEach(cat => {
-    const cards = Array.isArray(cat.cards) ? cat.cards : [];
-    const sortedCards = sortedByName(cards);
-    const filteredCards = sortedCards.filter(c =>
-      !lf || String(c.name || '').toLowerCase().includes(lf) ||
-      (Array.isArray(c.fields) && c.fields.some(f => String(f.value || '').toLowerCase().includes(lf) || String(f.key || '').toLowerCase().includes(lf)))
-    );
-    if (lf && filteredCards.length === 0) return;
+    const g = (cat.group || '').trim();
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(cat);
+  });
+  const groupNames = [...groups.keys()].sort((a, b) =>
+    a === '' ? -1 : b === '' ? 1 : a.localeCompare(b, undefined, { sensitivity: 'base' }));
 
-    const catEl = document.createElement('div');
-    catEl.className = 'category-item';
-    catEl.innerHTML = `
-      <div class="category-header" data-id="${escAttr(cat.id || '')}">
-        <span class="cat-name">${escHtml(cat.name || '')}</span>
-        <span class="cat-actions">
-          <button class="btn-small btn-add-card" data-cat="${escAttr(cat.id || '')}" title="カード追加">+</button>
-          <button class="btn-small btn-rename-cat" data-cat="${escAttr(cat.id || '')}" title="名前変更">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-          </button>
-          <button class="btn-small btn-del-cat" data-cat="${escAttr(cat.id || '')}" title="削除">×</button>
-        </span>
-      </div>
-    `;
-    list.appendChild(catEl);
+  groupNames.forEach(g => {
+    const cats = groups.get(g);
+    // 検索時はヒットのあるカテゴリだけ残す（大カテゴリ名・カテゴリ名の一致も可）
+    const visible = cats.map(cat => {
+      const cards = Array.isArray(cat.cards) ? cat.cards : [];
+      const sortedCards = sortedByName(cards);
+      const nameHit = lf && (String(cat.name || '').toLowerCase().includes(lf) || g.toLowerCase().includes(lf));
+      const filteredCards = sortedCards.filter(c =>
+        !lf || nameHit || String(c.name || '').toLowerCase().includes(lf) ||
+        (Array.isArray(c.fields) && c.fields.some(f => String(f.value || '').toLowerCase().includes(lf) || String(f.key || '').toLowerCase().includes(lf)))
+      );
+      return { cat, cards: lf ? filteredCards : sortedCards };
+    }).filter(v => !lf || v.cards.length > 0);
+    if (lf && visible.length === 0) return;
 
-    (lf ? filteredCards : sortedCards).forEach(card => {
-      const cardEl = document.createElement('div');
-      cardEl.className = 'card-item' + (selectedCard && selectedCard.id === card.id ? ' active' : '');
-      cardEl.dataset.cardId = card.id;
-      cardEl.dataset.catId = cat.id;
-      cardEl.innerHTML = `<span class="card-name">${escHtml(card.name || '')}</span>`;
-      list.appendChild(cardEl);
+    const collapsed = !lf && g !== '' && collapsedGroups.has(g);
+    if (g !== '') {
+      const gEl = document.createElement('div');
+      gEl.className = 'group-header';
+      gEl.dataset.group = g;
+      gEl.innerHTML = `<span class="group-arrow">${collapsed ? '▶' : '▼'}</span><span class="group-name">${escHtml(g)}</span>`;
+      list.appendChild(gEl);
+      if (collapsed) return;
+    }
+
+    visible.forEach(({ cat, cards }) => {
+      const catEl = document.createElement('div');
+      catEl.className = 'category-item' + (g !== '' ? ' in-group' : '');
+      catEl.innerHTML = `
+        <div class="category-header" data-id="${escAttr(cat.id || '')}">
+          <span class="cat-name">${escHtml(cat.name || '')}</span>
+          <span class="cat-actions">
+            <button class="btn-small btn-add-card" data-cat="${escAttr(cat.id || '')}" title="カード追加">+</button>
+            <button class="btn-small btn-group-cat" data-cat="${escAttr(cat.id || '')}" title="大カテゴリ設定">▦</button>
+            <button class="btn-small btn-rename-cat" data-cat="${escAttr(cat.id || '')}" title="名前変更">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+            </button>
+            <button class="btn-small btn-del-cat" data-cat="${escAttr(cat.id || '')}" title="削除">×</button>
+          </span>
+        </div>
+      `;
+      list.appendChild(catEl);
+
+      cards.forEach(card => {
+        const cardEl = document.createElement('div');
+        cardEl.className = 'card-item' + (g !== '' ? ' in-group' : '') + (selectedCard && selectedCard.id === card.id ? ' active' : '');
+        cardEl.dataset.cardId = card.id;
+        cardEl.dataset.catId = cat.id;
+        cardEl.innerHTML = `<span class="card-name">${escHtml(card.name || '')}</span>`;
+        list.appendChild(cardEl);
+      });
     });
   });
 }
@@ -304,7 +335,7 @@ function renderCategorySelect() {
   sortedByName(data.categories).forEach(cat => {
     const opt = document.createElement('option');
     opt.value = cat.id;
-    opt.textContent = cat.name;
+    opt.textContent = (cat.group && cat.group.trim()) ? cat.group.trim() + ' / ' + cat.name : cat.name;
     sel.appendChild(opt);
   });
   if (selectedCategoryId) sel.value = selectedCategoryId;
@@ -386,6 +417,30 @@ function fallbackCopy(text) {
 }
 
 document.getElementById('category-list').addEventListener('click', e => {
+  const groupHeader = e.target.closest('.group-header');
+  if (groupHeader) {
+    const g = groupHeader.dataset.group;
+    if (collapsedGroups.has(g)) collapsedGroups.delete(g); else collapsedGroups.add(g);
+    localStorage.setItem('spw_collapsed_groups', JSON.stringify([...collapsedGroups]));
+    renderSidebar(document.getElementById('search-input').value);
+    return;
+  }
+
+  const groupCat = e.target.closest('.btn-group-cat');
+  if (groupCat) {
+    const cat = data.categories.find(c => c.id === groupCat.dataset.cat);
+    if (!cat) return;
+    const existing = [...new Set(data.categories.map(c => (c.group || '').trim()).filter(Boolean))];
+    const hint = existing.length ? '\n既存の大カテゴリ: ' + existing.join(' / ') : '';
+    const g = prompt('大カテゴリ名を入力（空欄で大カテゴリなし）:' + hint, cat.group || '');
+    if (g === null) return;
+    cat.group = g.trim();
+    saveData();
+    renderSidebar(document.getElementById('search-input').value);
+    renderCategorySelect();
+    return;
+  }
+
   const addCard = e.target.closest('.btn-add-card');
   if (addCard) {
     collectCurrentInputs();
@@ -441,7 +496,10 @@ document.getElementById('search-input').addEventListener('input', e => {
 document.getElementById('btn-add-category').addEventListener('click', () => {
   const name = prompt('カテゴリー名を入力:');
   if (!name) return;
-  const cat = { id: genId(), name, cards: [] };
+  const existing = [...new Set(data.categories.map(c => (c.group || '').trim()).filter(Boolean))];
+  const hint = existing.length ? '\n既存の大カテゴリ: ' + existing.join(' / ') : '';
+  const group = prompt('大カテゴリ名を入力（空欄で大カテゴリなし）:' + hint, '') || '';
+  const cat = { id: genId(), name, group: group.trim(), cards: [] };
   data.categories.push(cat);
   saveData();
   renderSidebar();
